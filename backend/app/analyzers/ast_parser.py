@@ -16,18 +16,24 @@ class SafeASTParser:
     MAX_AST_DEPTH: int = 200
     MAX_BRACKET_NESTING_DEPTH: int = 128
 
-
     @staticmethod
     def _validate_bracket_nesting(code: str, max_depth: int) -> Optional[SyntaxErrorInfo]:
         depth = 0
-        openers = {"(": 1, "[": 1, "{": 1}
-        closers = {")": -1, "]": -1, "}": -1}
+        openers = {"(", "[", "{"}
+        closers = {")", "]", "}"}
         lines = code.splitlines()
 
         try:
             tokens = tokenize.generate_tokens(io.StringIO(code).readline)
             for tok_type, tok_string, start, _, _ in tokens:
-                if tok_type in (tokenize.STRING, tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE, tokenize.ENCODING, tokenize.ENDMARKER):
+                if tok_type in (
+                    tokenize.STRING,
+                    tokenize.COMMENT,
+                    tokenize.NL,
+                    tokenize.NEWLINE,
+                    tokenize.ENCODING,
+                    tokenize.ENDMARKER,
+                ):
                     continue
                 if tok_type == tokenize.OP:
                     if tok_string in openers:
@@ -90,25 +96,23 @@ class SafeASTParser:
         # Tier 2: Parser-stage execution with recoverable exception handling
         try:
             tree = ast.parse(code)
-            
+
             # Tier 3: Post-parse AST validation using strictly bounded iterative traversal
-            # (Prevents recursive call stack exhaustion when inspecting deep trees)
             node_count = 0
             stack = [(tree, 1)]
-            
+
             while stack:
                 curr_node, curr_depth = stack.pop()
                 node_count += 1
-                
+
                 if node_count > SafeASTParser.MAX_AST_NODES:
                     raise ValueError(f"AST node count exceeded limit ({SafeASTParser.MAX_AST_NODES} nodes).")
                 if curr_depth > SafeASTParser.MAX_AST_DEPTH:
                     raise RecursionError(f"AST nesting depth exceeded limit ({SafeASTParser.MAX_AST_DEPTH} levels).")
-                
-                # Push children to iterative stack
+
                 for child in ast.iter_child_nodes(curr_node):
                     stack.append((child, curr_depth + 1))
-            
+
             return tree, None
 
         except (ValueError, RecursionError) as e:
@@ -126,7 +130,6 @@ class SafeASTParser:
                 snippet=None
             )
         except SyntaxError as e:
-            # Extract line snippet safely
             snippet = None
             lines = code.splitlines()
             if e.lineno and 1 <= e.lineno <= len(lines):
